@@ -49,7 +49,7 @@ jet:
     max-concurrency: ${JET_STORAGE_S3_MAX_CONCURRENCY:5}
     key:
       access: ${JET_STORAGE_S3_KEY_ACCESS:}
-      secret: ${JET_STORAGE_S3_KEY_SECREY:}
+      secret: ${JET_STORAGE_S3_KEY_SECRET:}
   manager:
     username: ${JET_MANAGER_USERNAME:flare}
     password: ${JET_MANAGER_PASSWORD:password}
