@@ -49,8 +49,8 @@ class ManagersService (
 
     fun deleteManager(id: Long): Mono<Int> {
         return Mono.from(
-            this.dsl.deleteFrom(Tables.FLARE_USER)
-                .where(Tables.FLARE_USER.ID.eq(id))
+            this.dsl.deleteFrom(Tables.FLARE_MANAGER)
+                .where(Tables.FLARE_MANAGER.ID.eq(id))
         )
     }
 

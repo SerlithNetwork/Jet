@@ -61,8 +61,8 @@ class ProfilingService (
     ): Mono<Boolean> {
         return Mono.from(
             this.dsl.insertInto(Tables.FLARE_SAMPLE_DATA)
-                .set(Tables.FLARE_PROFILE.PROFILE_KEY, key)
-                .set(Tables.FLARE_PROFILE.RAW, raw)
+                .set(Tables.FLARE_SAMPLE_DATA.PROFILE_KEY, key)
+                .set(Tables.FLARE_SAMPLE_DATA.RAW, raw)
         ).map(Int::isOne)
     }
 

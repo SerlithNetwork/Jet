@@ -3,9 +3,8 @@ package net.serlith.jet.database
 import net.serlith.jet.schema.Tables
 import org.jooq.DSLContext
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.InitializingBean
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.ApplicationArguments
-import org.springframework.boot.ApplicationRunner
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Component
 import reactor.core.publisher.Flux
@@ -16,7 +15,7 @@ import reactor.core.publisher.Mono
 class DatabaseInitializer (
     private val dsl: DSLContext,
     private val encoder: PasswordEncoder,
-) : ApplicationRunner {
+) : InitializingBean {
 
     private final val logger = LoggerFactory.getLogger(this.javaClass)
 
@@ -26,7 +25,7 @@ class DatabaseInitializer (
     @Value($$"${jet.manager.password}")
     private lateinit var password: String
 
-    override fun run(args: ApplicationArguments) {
+    override fun afterPropertiesSet() {
         Flux.from(this.dsl.selectFrom(Tables.FLARE_MANAGER))
             .collectList()
             .filter { list ->
@@ -44,7 +43,7 @@ class DatabaseInitializer (
                     }
                     this.logger.info("Successfully initialized [{}] as manager", user.username)
                 }
-            }.subscribe()
+            }.block()
     }
 
 }
