@@ -3,7 +3,10 @@ package net.serlith.jet.util
 import java.time.Instant
 import java.util.concurrent.ConcurrentLinkedQueue
 
-class SessionData {
+class SessionData(
+    val ownerId: Long,
+    val secret: String,
+) {
 
     val data: ConcurrentLinkedQueue<String> = ConcurrentLinkedQueue()
     val timeline: ConcurrentLinkedQueue<String> = ConcurrentLinkedQueue()

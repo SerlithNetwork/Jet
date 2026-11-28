@@ -1,120 +1,147 @@
 package net.serlith.jet.controller
 
-import jakarta.validation.Valid
-import net.serlith.jet.manager.PasswordAuthenticationManager
-import net.serlith.jet.security.core.FlareManager
-import net.serlith.jet.service.JwtService
-import net.serlith.jet.types.management.AuthenticationDetails
+import net.serlith.jet.security.web.SessionCookies
+import net.serlith.jet.service.LoginRateLimiter
+import net.serlith.jet.service.ManagersService
+import net.serlith.jet.service.TokensService
+import net.serlith.jet.service.WebSessionService
 import net.serlith.jet.types.management.AuthenticationForm
+import net.serlith.jet.types.management.FlareManagerDetails
+import net.serlith.jet.types.user.FlareUserDetails
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
-import org.springframework.http.server.reactive.ServerHttpRequest
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
-import org.springframework.security.core.userdetails.ReactiveUserDetailsService
-import org.springframework.security.core.userdetails.UserDetails
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
+import org.springframework.web.server.ServerWebExchange
 import reactor.core.publisher.Mono
-
 
 @RestController
 @RequestMapping("/api/v1/authentication")
 class AuthenticationController (
-    private val authenticationManager: PasswordAuthenticationManager,
-    private val users: ReactiveUserDetailsService,
-    private val jwts: JwtService,
+    private val managers: ManagersService,
+    private val tokens: TokensService,
+    private val sessions: WebSessionService,
+    private val cookies: SessionCookies,
+    private val limiter: LoginRateLimiter,
 ) {
 
     private val logger = LoggerFactory.getLogger(this.javaClass)
 
-    @PostMapping("/password")
-    fun authenticatePassword(
-        http: ServerHttpRequest,
+    private val maxCredentialLength = 256
 
-        @Valid
+    @PostMapping("/manager/login")
+    fun loginManager(
+        exchange: ServerWebExchange,
+
         @RequestBody
-        request: AuthenticationForm.Password
-    ): Mono<AuthenticationDetails> {
-        this.logger.info("Attempting to authorize user [{}]", request.username)
-        return this.authenticationManager.authenticate(
-            UsernamePasswordAuthenticationToken(
-                request.username,
-                request.password
-            )
-        ).flatMap { authentication ->
-            return@flatMap this.users.findByUsername(authentication.name)
-                .map { user: UserDetails ->
-                    user as FlareManager
-                    val accessToken = this.jwts.createAccessToken(user)
-                    val refreshToken = this.jwts.createRefreshToken(user)
-                    AuthenticationDetails(
-                        user = user.manager,
-                        access = AuthenticationDetails.Entry(accessToken, this.jwts.accessLifetime.seconds),
-                        refresh = AuthenticationDetails.Entry(refreshToken, this.jwts.refreshLifetime.seconds)
-                    )
-                }
-        }.onErrorResume {
-            this.logger.info("Failed to authorize user [{}] at [{}]", request.username, http.remoteAddress)
-            return@onErrorResume Mono.error(ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credentials not valid"))
+        request: AuthenticationForm.Password,
+    ): Mono<FlareManagerDetails.View> {
+        val address = this.limiter.addressKey(exchange.request.remoteAddress?.address?.hostAddress)
+        val target = this.limiter.targetKey("manager", request.username)
+        if (this.limiter.isLimited(address, target)) {
+            this.logger.info("Rate limited manager login for [{}] at [{}]", request.username, exchange.request.remoteAddress)
+            return Mono.error(ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS))
         }
+
+        if (request.username.length > this.maxCredentialLength || request.password.length > this.maxCredentialLength) {
+            this.limiter.recordFailure(address, target)
+            return Mono.error(ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credentials not valid"))
+        }
+
+        return this.managers.authenticate(request.username, request.password)
+            .switchIfEmpty(Mono.defer {
+                this.logger.info("Failed to authorize manager [{}] at [{}]", request.username, exchange.request.remoteAddress)
+                this.limiter.recordFailure(address, target)
+                Mono.error(ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credentials not valid"))
+            }).flatMap { manager ->
+                this.limiter.clear(target)
+                this.sessions.create(WebSessionService.Kind.MANAGER, manager.id)
+                    .map { value ->
+                        this.cookies.issue(exchange.response, WebSessionService.Kind.MANAGER, value)
+                        this.logger.info("Manager [{}] logged in at [{}]", manager.username, exchange.request.remoteAddress)
+                        manager
+                    }
+            }
     }
 
-    @PostMapping("/token")
-    fun authenticateToken(
-        http: ServerHttpRequest,
+    @PostMapping("/manager/logout")
+    fun logoutManager(exchange: ServerWebExchange): Mono<ResponseEntity<Void>> {
+        return this.logout(exchange, WebSessionService.Kind.MANAGER)
+    }
 
-        @Valid
+    @GetMapping("/manager/session")
+    fun managerSession(exchange: ServerWebExchange): Mono<FlareManagerDetails.View> {
+        return this.sessions.resolve(WebSessionService.Kind.MANAGER, this.cookies.read(exchange.request, WebSessionService.Kind.MANAGER))
+            .ofType(WebSessionService.Principal.Manager::class.java)
+            .map { principal -> principal.manager }
+            .switchIfEmpty(Mono.error(ResponseStatusException(HttpStatus.UNAUTHORIZED)))
+    }
+
+    @PostMapping("/user/login")
+    fun loginUser(
+        exchange: ServerWebExchange,
+
         @RequestBody
-        request: AuthenticationForm.Token
-    ): Mono<AuthenticationDetails> {
-        this.logger.info("Attempting to authorize with refresh token")
-        val claims = this.jwts.parseClaims(request.token)
-        if (claims == null) {
-            this.logger.info("Failed to parse token claims at [{}]", http.remoteAddress)
-            return Mono.error(
-                ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Token not valid"
-                )
-            )
+        request: AuthenticationForm.UserToken,
+    ): Mono<FlareUserDetails.View> {
+        val token = request.token.trim()
+        val address = this.limiter.addressKey(exchange.request.remoteAddress?.address?.hostAddress)
+        val target = this.limiter.targetKey("user", token.substringBefore('.'))
+        if (this.limiter.isLimited(address, target)) {
+            this.logger.info("Rate limited user login at [{}]", exchange.request.remoteAddress)
+            return Mono.error(ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS))
         }
 
-        val username = claims.subject
-        if (username == null) {
-            this.logger.info("Failed to get subject at [{}]", http.remoteAddress)
-            return Mono.error(
-                ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Token not valid"
-                )
-            )
+        if (token.length > this.maxCredentialLength) {
+            this.limiter.recordFailure(address, target)
+            return Mono.error(ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token not valid"))
         }
 
-        return this.users.findByUsername(username)
-            .flatMap { user ->
-                if (!this.jwts.areClaimsValid(claims, user)) {
-                    this.logger.info("Failed authenticate claims for [{}] at [{}]", username, http.remoteAddress)
-                    return@flatMap Mono.error(
-                        ResponseStatusException(
-                            HttpStatus.UNAUTHORIZED,
-                            "Token not valid"
-                        )
-                    )
+        return this.tokens.fetchUser(token)
+            .switchIfEmpty(Mono.defer {
+                this.logger.info("Failed to authorize user token at [{}]", exchange.request.remoteAddress)
+                this.limiter.recordFailure(address, target)
+                Mono.error(ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token not valid"))
+            }).flatMap { user ->
+                this.limiter.clear(target)
+                if (!user.canManage) {
+                    return@flatMap Mono.error(ResponseStatusException(HttpStatus.FORBIDDEN, "This token cannot manage profiles"))
                 }
+                this.sessions.create(WebSessionService.Kind.USER, user.id)
+                    .map { value ->
+                        this.cookies.issue(exchange.response, WebSessionService.Kind.USER, value)
+                        this.logger.info("User [{}] logged in at [{}]", user.name, exchange.request.remoteAddress)
+                        user
+                    }
+            }
+    }
 
-                user as FlareManager
-                val accessToken = this.jwts.createAccessToken(user)
-                val refreshToken = this.jwts.createRefreshToken(user)
-                Mono.just(
-                    AuthenticationDetails(
-                        user = user.manager,
-                        access = AuthenticationDetails.Entry(accessToken, this.jwts.accessLifetime.seconds),
-                        refresh = AuthenticationDetails.Entry(refreshToken, this.jwts.refreshLifetime.seconds)
-                    )
-                )
+    @PostMapping("/user/logout")
+    fun logoutUser(exchange: ServerWebExchange): Mono<ResponseEntity<Void>> {
+        return this.logout(exchange, WebSessionService.Kind.USER)
+    }
+
+    @GetMapping("/user/session")
+    fun userSession(exchange: ServerWebExchange): Mono<FlareUserDetails.View> {
+        return this.sessions.resolve(WebSessionService.Kind.USER, this.cookies.read(exchange.request, WebSessionService.Kind.USER))
+            .ofType(WebSessionService.Principal.User::class.java)
+            .map { principal -> principal.user }
+            .switchIfEmpty(Mono.error(ResponseStatusException(HttpStatus.UNAUTHORIZED)))
+    }
+
+    private fun logout(exchange: ServerWebExchange, kind: WebSessionService.Kind): Mono<ResponseEntity<Void>> {
+        return this.sessions.revoke(kind, this.cookies.read(exchange.request, kind))
+            .onErrorResume { e ->
+                this.logger.warn("Failed to revoke {} session: {}", kind, e.message)
+                Mono.just(0)
+            }.map {
+                this.cookies.clear(exchange.response, kind)
+                ResponseEntity.noContent().build()
             }
     }
 

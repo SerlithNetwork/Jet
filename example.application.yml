@@ -9,16 +9,34 @@ spring:
     codecs:
       max-in-memory-size: 200KB
 
-  jet:
-    cleanup:
+server:
+  forward-headers-strategy: none
+
+jet:
+  cleanup:
+    soft:
       days: 30
-    thumbnail:
-      worker-threads: 2
-    s3:
-      enabled: true
-      endpoint: https://s3.us-west-1.amazonaws.com
-      bucket: flare
-      max-concurrency: 5
-      key:
-        access: myawesomekey
-        secret: keepmeasecret
+    hard:
+      days: 90
+  thumbnail:
+    worker-threads: 2
+  s3:
+    enabled: true
+    endpoint: https://s3.us-west-1.amazonaws.com
+    bucket: flare
+    max-concurrency: 5
+    key:
+      access: myawesomekey
+      secret: keepmeasecret
+  manager:
+    username: admin
+    password: change-me-please
+  cors:
+    allowed-origins: ""
+  session:
+    idle-hours: 12
+    absolute-days: 7
+    cookie:
+      secure: true
+      same-site: Lax   # Strict, Lax or None (None requires secure: true)
+      domain: ""       # empty = host-only cookie

@@ -29,13 +29,6 @@ class ManagementController (
 
     private final val logger = LoggerFactory.getLogger(this.javaClass)
 
-    @GetMapping("/manager/self")
-    fun getFlareManagerSelf(
-        user: FlareManagerAuthenticationToken,
-    ): Mono<FlareManagerDetails.View> {
-        return Mono.just(user.principal)
-    }
-
     @GetMapping("/manager")
     fun getFlareManagers(
         user: FlareManagerAuthenticationToken,

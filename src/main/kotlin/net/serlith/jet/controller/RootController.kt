@@ -11,7 +11,6 @@ import net.serlith.jet.types.profiling.FlareProfileDetails
 import net.serlith.jet.util.randomAlphanumeric
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
-import org.springframework.http.server.reactive.ServerHttpRequest
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -24,7 +23,6 @@ import reactor.core.scheduler.Schedulers
 import reactor.kotlin.core.publisher.switchIfEmpty
 import reactor.util.function.Tuples
 import java.io.ByteArrayOutputStream
-import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.math.min
@@ -39,7 +37,6 @@ class RootController (
 ) {
 
     private final val logger = LoggerFactory.getLogger(RootController::class.java)
-    private final val sha256 = MessageDigest.getInstance("SHA-256")
 
     private final val minKeyLength = 12
     private final val maxKeyLength = 24
@@ -52,14 +49,11 @@ class RootController (
 
     @PostMapping("/create")
     fun postCreate(
-        request: ServerHttpRequest,
         user: FlareUserAuthenticationToken,
 
         @RequestBody
         data: ByteArray, // I don't like this, but I need the entire ByteArray
     ): Mono<FlareProfileDetails.Session> {
-
-        val token = request.headers.getFirst("Authorization")!!.removePrefix("token ")
 
         this.logger.info("A new profiler session was requested for user '${user.principal.name}'")
         return Mono.fromCallable {
@@ -153,7 +147,7 @@ class RootController (
             val profiler = tuple.t3
             val key = tuple.t4
 
-            this.sessionService.submitProfiler(key)
+            val secret = this.sessionService.submitProfiler(key, user.principal.id)
             return@flatMap Mono.fromFuture(
                 this.thumbnailService.storeThumbnail(
                     key = key,
@@ -164,14 +158,11 @@ class RootController (
                     jvmName = profiler.vmoptions.vendor,
                     jvmVersion = profiler.vmoptions.version
                 )
-            ).thenReturn(key)
-
-        }.map { key ->
-            val hash = this.sha256.digest("${user.principal.id}:$key".toByteArray())
-            return@map FlareProfileDetails.Session(
+            ).thenReturn(FlareProfileDetails.Session(
                 id = key,
-                key = hash.toHexString()
-            )
+                key = secret,
+            ))
+
         }.onErrorMap { e ->
             this.logger.info("Failed to create profile for user '$user': ${e.message}")
             return@onErrorMap ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid input")
@@ -199,24 +190,24 @@ class RootController (
         @PathVariable("key")
         @Pattern(
             regexp = "[a-fA-F0-9_]+$",
-            message = "Invalid hash format"
+            message = "Invalid secret format"
         )
-        hash: String,
+        secret: String,
 
         @RequestBody
         data: ByteArray, // Required to limit sample sizes, R2DBC tables also expect the full array
     ) : Mono<String> {
 
-        // Users cannot submit data to other user's session
-        if (!this.ownsSession(user, hash, key)) {
-            this.logger.info("User of key '$key' tried to access someone else's profiler session (data)")
-            return this.badRequest
-        }
-
         // Profiler should not be allowed to be alive more than 20 minutes
         if (!this.sessionService.isProfilerLive(key)) {
             this.logger.info("User of key '$key' tried to writing into their already expired profiler (data)")
             return this.notFound
+        }
+
+        // Only the plugin instance that created the session can submit into it
+        if (!this.sessionService.canWrite(key, user.principal.id, secret)) {
+            this.logger.info("User '${user.principal.name}' tried to write into a profiler session they did not create '$key' (data)")
+            return this.badRequest
         }
 
         // Refresh sessions
@@ -245,24 +236,24 @@ class RootController (
         @PathVariable("key")
         @Pattern(
             regexp = "[a-fA-F0-9_]+$",
-            message = "Invalid hash format"
+            message = "Invalid secret format"
         )
-        hash: String,
+        secret: String,
 
         @RequestBody
         data: ByteArray, // Required to limit sample sizes, R2DBC tables also expect the full array
     ) : Mono<String> {
 
-        // Users cannot submit data to other user's session
-        if (!this.ownsSession(user, hash, key)) {
-            this.logger.info("User of key '$key' tried to access someone else's profiler session (timeline)")
-            return this.badRequest
-        }
-
         // Profiler should not be allowed to be alive more than 20 minutes
         if (!this.sessionService.isProfilerLive(key)) {
             this.logger.info("User of key '$key' tried to writing into their already expired profiler (timeline)")
             return this.notFound
+        }
+
+        // Only the plugin instance that created the session can submit into it
+        if (!this.sessionService.canWrite(key, user.principal.id, secret)) {
+            this.logger.info("User '${user.principal.name}' tried to write into a profiler session they did not create '$key' (timeline)")
+            return this.badRequest
         }
 
         // Refresh sessions
@@ -275,11 +266,6 @@ class RootController (
             }
             return@flatMap this.unavailable
         }
-    }
-
-    private final fun ownsSession(user: FlareUserAuthenticationToken, hash: String, key: String): Boolean {
-        val hash256 = this.sha256.digest("${user.principal.id}:$key".toByteArray())
-        return hash256.toHexString() == hash
     }
 
 }

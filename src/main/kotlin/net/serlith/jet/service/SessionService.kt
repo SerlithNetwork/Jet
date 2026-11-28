@@ -1,6 +1,8 @@
 package net.serlith.jet.service
 
 import net.serlith.jet.util.SessionData
+import net.serlith.jet.util.constantTimeEquals
+import net.serlith.jet.util.randomHex
 import org.slf4j.LoggerFactory
 import org.springframework.http.codec.ServerSentEvent
 import org.springframework.scheduling.annotation.Scheduled
@@ -54,8 +56,15 @@ class SessionService {
         }
     }
 
-    final fun submitProfiler(key: String) {
-        this.cache[key] = SessionData()
+    final fun submitProfiler(key: String, ownerId: Long): String {
+        val secret = String.randomHex()
+        this.cache[key] = SessionData(ownerId, secret)
+        return secret
+    }
+
+    final fun canWrite(key: String, userId: Long, secret: String): Boolean {
+        val session = this.cache[key] ?: return false
+        return session.ownerId == userId && constantTimeEquals(session.secret, secret.lowercase())
     }
 
     final fun loadDataFromCache(key: String): Flux<String> {

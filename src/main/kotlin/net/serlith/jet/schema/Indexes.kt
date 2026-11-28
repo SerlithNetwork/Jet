@@ -23,4 +23,20 @@ object Indexes {
         false,
     )
 
+    @JvmField
+    val IDX_SESSION_MANAGER_ID: Index = Internal.createIndex(
+        DSL.name("idx_session_manager_id"),
+        Tables.FLARE_SESSION,
+        arrayOf<OrderField<*>>(Tables.FLARE_SESSION.MANAGER_ID),
+        false,
+    )
+
+    @JvmField
+    val IDX_SESSION_USER_ID: Index = Internal.createIndex(
+        DSL.name("idx_session_user_id"),
+        Tables.FLARE_SESSION,
+        arrayOf<OrderField<*>>(Tables.FLARE_SESSION.USER_ID),
+        false,
+    )
+
 }

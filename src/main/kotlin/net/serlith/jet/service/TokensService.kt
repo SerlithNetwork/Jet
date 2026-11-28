@@ -2,10 +2,12 @@ package net.serlith.jet.service
 
 import net.serlith.jet.schema.Tables
 import net.serlith.jet.types.user.FlareUserDetails
+import net.serlith.jet.util.constantTimeEquals
+import net.serlith.jet.util.generateRandomKey
 import net.serlith.jet.util.generateToken
+import net.serlith.jet.util.hashToken
 import net.serlith.jet.util.parseToken
 import org.jooq.DSLContext
-import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
@@ -13,7 +15,7 @@ import reactor.core.publisher.Mono
 @Service
 class TokensService (
     private val dsl: DSLContext,
-    private val encoder: PasswordEncoder,
+    private val sessions: WebSessionService,
 ) {
 
     fun fetchUser(token: String): Mono<FlareUserDetails.View> {
@@ -25,7 +27,7 @@ class TokensService (
                         .where(Tables.FLARE_USER.ID.eq(id))
                 )
             }.filter { user ->
-                return@filter this.encoder.matches(token, user.token)
+                return@filter constantTimeEquals(hashToken(token), user.tokenHash)
             }.map(FlareUserDetails.View::fromRecordTokenless)
     }
 
@@ -37,25 +39,25 @@ class TokensService (
 
     fun createUser(user: FlareUserDetails.Request): Mono<FlareUserDetails.View> {
         return Mono.from(
-            this.dsl.insertInto(Tables.FLARE_USER)
-                .set(Tables.FLARE_USER.NAME, user.name)
-                .set(Tables.FLARE_USER.TOKEN, "<placeholder>")
-                .set(Tables.FLARE_USER.CAN_MANAGE, user.canManage)
-                .returning()
-        ).flatMap { result ->
-            val token = generateToken(result.id)
-            return@flatMap Mono.zip(
+            this.dsl.transactionPublisher { trx ->
+                val ctx = trx.dsl()
                 Mono.from(
-                    this.dsl.update(Tables.FLARE_USER)
-                        .set(Tables.FLARE_USER.TOKEN, this.encoder.encode(token))
-                        .where(Tables.FLARE_USER.ID.eq(result.id))
+                    ctx.insertInto(Tables.FLARE_USER)
+                        .set(Tables.FLARE_USER.NAME, user.name)
+                        .set(Tables.FLARE_USER.TOKEN_HASH, hashToken(generateRandomKey(64)))
+                        .set(Tables.FLARE_USER.CAN_MANAGE, user.canManage)
                         .returning()
-                ),
-                Mono.just(token),
-            )
-        }.map { tuple ->
-            return@map FlareUserDetails.View.fromRecordAndToken(tuple.t1, tuple.t2)
-        }
+                ).flatMap { inserted ->
+                    val token = generateToken(inserted.id)
+                    Mono.from(
+                        ctx.update(Tables.FLARE_USER)
+                            .set(Tables.FLARE_USER.TOKEN_HASH, hashToken(token))
+                            .where(Tables.FLARE_USER.ID.eq(inserted.id))
+                            .returning()
+                    ).map { record -> FlareUserDetails.View.fromRecordAndToken(record, token) }
+                }
+            }
+        )
     }
 
     fun updateUser(id: Long, user: FlareUserDetails.Update): Mono<FlareUserDetails.View> {
@@ -65,18 +67,25 @@ class TokensService (
                 .set(Tables.FLARE_USER.CAN_MANAGE, user.canManage)
                 .where(Tables.FLARE_USER.ID.eq(id))
                 .returning()
-        ).map(FlareUserDetails.View::fromRecordTokenless)
+        ).flatMap { record ->
+            val view = FlareUserDetails.View.fromRecordTokenless(record)
+            if (record.canManage) {
+                return@flatMap Mono.just(view)
+            }
+            return@flatMap this.sessions.revokeUser(record.id).thenReturn(view)
+        }
     }
 
     fun resetUserToken(id: Long): Mono<FlareUserDetails.View> {
         val token = generateToken(id)
         return Mono.from(
             this.dsl.update(Tables.FLARE_USER)
-                .set(Tables.FLARE_USER.TOKEN, this.encoder.encode(token))
+                .set(Tables.FLARE_USER.TOKEN_HASH, hashToken(token))
                 .where(Tables.FLARE_USER.ID.eq(id))
                 .returning()
-        ).map { record ->
-            return@map FlareUserDetails.View.fromRecordAndToken(record, token)
+        ).flatMap { record ->
+            this.sessions.revokeUser(record.id)
+                .thenReturn(FlareUserDetails.View.fromRecordAndToken(record, token))
         }
     }
 

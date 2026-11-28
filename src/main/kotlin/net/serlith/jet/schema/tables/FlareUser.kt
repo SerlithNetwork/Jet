@@ -27,7 +27,7 @@ class FlareUser private constructor(
     val NAME: TableField<FlareUserRecord, String> = createField(DSL.name("name"), SQLDataType.VARCHAR(64).nullable(false))
 
     @JvmField
-    val TOKEN: TableField<FlareUserRecord, String> = createField(DSL.name("token"), SQLDataType.VARCHAR(128).nullable(false))
+    val TOKEN_HASH: TableField<FlareUserRecord, String> = createField(DSL.name("token_hash"), SQLDataType.VARCHAR(64).nullable(false))
 
     @JvmField
     val CAN_MANAGE: TableField<FlareUserRecord, Boolean> = createField(DSL.name("can_manage"), SQLDataType.BOOLEAN.nullable(false))

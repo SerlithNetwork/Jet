@@ -25,6 +25,7 @@ spring:
 
 server:
   port: 9420
+  forward-headers-strategy: ${JET_FORWARD_HEADERS_STRATEGY:none}
 
 logging:
   file:
@@ -55,5 +56,10 @@ jet:
     password: ${JET_MANAGER_PASSWORD:password}
   cors:
     allowed-origins: ${JET_CORS_ALLOWED_ORIGINS:}
-
-
+  session:
+    idle-hours: ${JET_SESSION_IDLE_HOURS:12}
+    absolute-days: ${JET_SESSION_ABSOLUTE_DAYS:7}
+    cookie:
+      secure: ${JET_SESSION_COOKIE_SECURE:true}
+      same-site: ${JET_SESSION_COOKIE_SAME_SITE:Lax}
+      domain: ${JET_SESSION_COOKIE_DOMAIN:}

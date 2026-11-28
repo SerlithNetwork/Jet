@@ -5,6 +5,7 @@ import net.serlith.jet.schema.tables.records.FlareMetaRecord
 import net.serlith.jet.schema.tables.records.FlareProfileRecord
 import net.serlith.jet.schema.tables.records.FlareSampleDataRecord
 import net.serlith.jet.schema.tables.records.FlareSampleTimelineRecord
+import net.serlith.jet.schema.tables.records.FlareSessionRecord
 import net.serlith.jet.schema.tables.records.FlareUserRecord
 import org.jooq.ForeignKey
 import org.jooq.TableField
@@ -80,6 +81,36 @@ object Keys {
         arrayOf<TableField<FlareSampleTimelineRecord, *>>(Tables.FLARE_SAMPLE_TIMELINE.PROFILE_KEY),
         FLARE_PROFILE_PROFILE_KEY_KEY,
         arrayOf<TableField<FlareProfileRecord, *>>(Tables.FLARE_PROFILE.PROFILE_KEY),
+        true,
+    )
+
+    @JvmField
+    val FLARE_SESSION_PKEY: UniqueKey<FlareSessionRecord> = Internal.createUniqueKey(
+        Tables.FLARE_SESSION, DSL.name("flare_session_pkey"),
+        arrayOf<TableField<FlareSessionRecord, *>>(Tables.FLARE_SESSION.ID), true,
+    )
+
+    @JvmField
+    val FLARE_SESSION_TOKEN_HASH_KEY: UniqueKey<FlareSessionRecord> = Internal.createUniqueKey(
+        Tables.FLARE_SESSION, DSL.name("flare_session_token_hash_key"),
+        arrayOf<TableField<FlareSessionRecord, *>>(Tables.FLARE_SESSION.TOKEN_HASH), true,
+    )
+
+    @JvmField
+    val FK_SESSION_MANAGER: ForeignKey<FlareSessionRecord, FlareManagerRecord> = Internal.createForeignKey(
+        Tables.FLARE_SESSION, DSL.name("fk_session_manager"),
+        arrayOf<TableField<FlareSessionRecord, *>>(Tables.FLARE_SESSION.MANAGER_ID),
+        FLARE_MANAGER_PKEY,
+        arrayOf<TableField<FlareManagerRecord, *>>(Tables.FLARE_MANAGER.ID),
+        true,
+    )
+
+    @JvmField
+    val FK_SESSION_USER: ForeignKey<FlareSessionRecord, FlareUserRecord> = Internal.createForeignKey(
+        Tables.FLARE_SESSION, DSL.name("fk_session_user"),
+        arrayOf<TableField<FlareSessionRecord, *>>(Tables.FLARE_SESSION.USER_ID),
+        FLARE_USER_PKEY,
+        arrayOf<TableField<FlareUserRecord, *>>(Tables.FLARE_USER.ID),
         true,
     )
 

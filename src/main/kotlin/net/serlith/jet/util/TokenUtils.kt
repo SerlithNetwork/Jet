@@ -8,18 +8,16 @@ const val KEY_LENGTH = 48
 
 fun parseToken(token: String): Mono<Tuple2<Long, String>> {
     val splits = token.split(".")
-    if (splits.size != 2) {
+    if (splits.size != 2 || splits[0].isEmpty() || splits[0].length > 16) {
         return Mono.empty()
     }
 
-    val id = runCatching {
-        splits[0].toLong()
-    }
-    if (id.isFailure) {
+    val id = splits[0].toLongOrNull(16)
+    if (id == null || id <= 0) {
         return Mono.empty()
     }
 
-    return Mono.just(Tuples.of(id.getOrThrow(), splits[1]))
+    return Mono.just(Tuples.of(id, splits[1]))
 }
 
 fun generateToken(id: Long): String {
@@ -29,6 +27,8 @@ fun generateToken(id: Long): String {
     val key = generateRandomKey(KEY_LENGTH)
     return "%08x.%s".format(id, key)
 }
+
+fun hashToken(token: String): String = sha256Hex(token)
 
 fun generateRandomKey(length: Int): String {
     if (length < 8) {

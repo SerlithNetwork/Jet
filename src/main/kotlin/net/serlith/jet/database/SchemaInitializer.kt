@@ -97,6 +97,9 @@ class SchemaInitializer(
                     this.createIndex(ctx, Indexes.IDX_SAMPLE_DATA_PROFILE_KEY),
                     this.createTable(ctx, Tables.FLARE_SAMPLE_TIMELINE),
                     this.createIndex(ctx, Indexes.IDX_SAMPLE_TIMELINE_PROFILE_KEY),
+                    this.createTable(ctx, Tables.FLARE_SESSION),
+                    this.createIndex(ctx, Indexes.IDX_SESSION_MANAGER_ID),
+                    this.createIndex(ctx, Indexes.IDX_SESSION_USER_ID),
                     this.insertSchemaVersion(ctx, CURRENT_SCHEMA_VERSION),
                 )
                 Flux.fromIterable(queries)
@@ -125,6 +128,9 @@ class SchemaInitializer(
                 .foreignKey(*fk.fieldsArray)
                 .references(fk.key.table, *fk.keyFieldsArray)
                 .onDeleteCascade()
+        }
+        for (check in table.checks) {
+            constraints += check.constraint()
         }
         return constraints
     }

@@ -20,22 +20,12 @@ class UserController (
     private val profilingService: ProfilingService,
 ) {
 
-    @GetMapping("/token")
-    fun validateToken(
-        authentication: FlareUserAuthenticationToken,
-    ): Mono<Boolean> {
-        if (!authentication.principal.canManage) {
-            return Mono.error(ResponseStatusException(HttpStatus.UNAUTHORIZED))
-        }
-        return Mono.just(true)
-    }
-
     @GetMapping("/profiler")
     fun fetchProfilers(
         authentication: FlareUserAuthenticationToken,
     ): Flux<FlareProfileDetails.View> {
         if (!authentication.principal.canManage) {
-            return Flux.error(ResponseStatusException(HttpStatus.UNAUTHORIZED))
+            return Flux.error(ResponseStatusException(HttpStatus.FORBIDDEN))
         }
         return this.profilingService.fetchAllProfilersByUser(authentication.principal)
     }
@@ -48,7 +38,7 @@ class UserController (
         key: String,
     ): Mono<FlareProfileDetails.View> {
         if (!authentication.principal.canManage) {
-            return Mono.error(ResponseStatusException(HttpStatus.UNAUTHORIZED))
+            return Mono.error(ResponseStatusException(HttpStatus.FORBIDDEN))
         }
         return this.profilingService.refreshProfilerByKey(authentication.principal, key)
     }
@@ -61,7 +51,7 @@ class UserController (
         key: String,
     ): Mono<Boolean> {
         if (!authentication.principal.canManage) {
-            return Mono.error(ResponseStatusException(HttpStatus.UNAUTHORIZED))
+            return Mono.error(ResponseStatusException(HttpStatus.FORBIDDEN))
         }
         return this.profilingService.deleteProfilerByKey(authentication.principal, key)
     }
