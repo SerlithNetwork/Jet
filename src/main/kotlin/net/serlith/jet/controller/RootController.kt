@@ -28,7 +28,7 @@ import java.util.zip.GZIPOutputStream
 import kotlin.math.min
 
 @RestController
-@RequestMapping("/api/v1/profiling")
+@RequestMapping("/v1/profiling")
 class RootController (
     private val profilingService: ProfilingService,
     private val redactionService: RedactionService,

@@ -20,9 +20,9 @@ class CsrfOriginFilter(
 
     companion object {
         private val PROTECTED_PREFIXES = listOf(
-            "/api/v1/authentication",
-            "/api/v1/management",
-            "/api/v1/user",
+            "/v1/authentication",
+            "/v1/management",
+            "/v1/user",
         )
         private val SAFE_METHODS = setOf(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.OPTIONS)
     }

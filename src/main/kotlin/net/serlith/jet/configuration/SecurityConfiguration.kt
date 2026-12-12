@@ -57,7 +57,7 @@ class SecurityConfiguration(
     fun managementChain(http: ServerHttpSecurity, sessions: WebSessionService, cookies: SessionCookies): SecurityWebFilterChain {
         return this.authenticatedChain(
             http,
-            PathPatternParserServerWebExchangeMatcher("/api/v1/management/**"),
+            PathPatternParserServerWebExchangeMatcher("/v1/management/**"),
             SessionAuthenticationManager(WebSessionService.Kind.MANAGER, sessions),
             SessionAuthenticationConverter(WebSessionService.Kind.MANAGER, cookies),
             this.credentialedCors(listOf("GET", "POST", "PUT", "DELETE", "OPTIONS")),
@@ -72,7 +72,7 @@ class SecurityConfiguration(
     fun userChain(http: ServerHttpSecurity, sessions: WebSessionService, cookies: SessionCookies): SecurityWebFilterChain {
         return this.authenticatedChain(
             http,
-            PathPatternParserServerWebExchangeMatcher("/api/v1/user/**"),
+            PathPatternParserServerWebExchangeMatcher("/v1/user/**"),
             SessionAuthenticationManager(WebSessionService.Kind.USER, sessions),
             SessionAuthenticationConverter(WebSessionService.Kind.USER, cookies),
             this.credentialedCors(listOf("GET", "PATCH", "DELETE", "OPTIONS")),
@@ -84,7 +84,7 @@ class SecurityConfiguration(
     fun profilingChain(http: ServerHttpSecurity, manager: TokenAuthenticationManager, converter: TokenAuthenticationConverter): SecurityWebFilterChain {
         return this.authenticatedChain(
             http,
-            PathPatternParserServerWebExchangeMatcher("/api/v1/profiling/**"),
+            PathPatternParserServerWebExchangeMatcher("/v1/profiling/**"),
             manager,
             converter,
             this.corsSource(listOf("*"), false, listOf("POST", "GET", "OPTIONS")),
@@ -96,7 +96,7 @@ class SecurityConfiguration(
     fun authenticationChain(http: ServerHttpSecurity): SecurityWebFilterChain {
         return this.baseChain(
             http,
-            PathPatternParserServerWebExchangeMatcher("/api/v1/authentication/**"),
+            PathPatternParserServerWebExchangeMatcher("/v1/authentication/**"),
             this.credentialedCors(listOf("GET", "POST", "OPTIONS")),
         ).authorizeExchange { exchange ->
             exchange.anyExchange().permitAll()
@@ -109,8 +109,8 @@ class SecurityConfiguration(
         return this.baseChain(
             http,
             OrServerWebExchangeMatcher(
-                PathPatternParserServerWebExchangeMatcher("/api/v1/flare/**"),
-                PathPatternParserServerWebExchangeMatcher("/api/v1/health/**"),
+                PathPatternParserServerWebExchangeMatcher("/v1/flare/**"),
+                PathPatternParserServerWebExchangeMatcher("/v1/health/**"),
             ),
             this.credentialedCors(listOf("GET", "OPTIONS")),
         ).authorizeExchange { exchange ->

@@ -21,7 +21,7 @@ import org.springframework.web.server.ServerWebExchange
 import reactor.core.publisher.Mono
 
 @RestController
-@RequestMapping("/api/v1/authentication")
+@RequestMapping("/v1/authentication")
 class AuthenticationController (
     private val managers: ManagersService,
     private val tokens: TokensService,

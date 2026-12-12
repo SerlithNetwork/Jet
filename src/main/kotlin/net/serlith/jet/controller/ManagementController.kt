@@ -21,7 +21,7 @@ import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 
 @RestController
-@RequestMapping("/api/v1/management")
+@RequestMapping("/v1/management")
 class ManagementController (
     private val tokens: TokensService,
     private val managers: ManagersService,

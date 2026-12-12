@@ -22,7 +22,7 @@ import reactor.core.publisher.Mono
 import java.time.Duration
 
 @RestController
-@RequestMapping("/api/v1/flare")
+@RequestMapping("/v1/flare")
 class FlareController (
     private val profilingService: ProfilingService,
     private val thumbnailService: ThumbnailService,
