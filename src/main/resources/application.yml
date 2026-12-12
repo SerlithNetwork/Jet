@@ -53,7 +53,7 @@ jet:
       secret: ${JET_STORAGE_S3_KEY_SECRET:}
   manager:
     username: ${JET_MANAGER_USERNAME:flare}
-    password: ${JET_MANAGER_PASSWORD:password}
+    password: ${JET_MANAGER_PASSWORD:}
   cors:
     allowed-origins: ${JET_CORS_ALLOWED_ORIGINS:}
   session:
