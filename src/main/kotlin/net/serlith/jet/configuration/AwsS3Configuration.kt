@@ -51,6 +51,7 @@ class AwsS3Configuration {
             .credentialsProvider(credentials)
             .region(Region.US_EAST_1)
             .serviceConfiguration(config)
+            .forcePathStyle(true)
             .build()
     }
 

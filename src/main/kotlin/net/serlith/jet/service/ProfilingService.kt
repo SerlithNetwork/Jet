@@ -6,9 +6,13 @@ import net.serlith.jet.types.storage.StorageType
 import net.serlith.jet.types.user.FlareUserDetails
 import net.serlith.jet.util.isOne
 import org.jooq.DSLContext
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.http.HttpStatus
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
+import org.springframework.web.server.ResponseStatusException
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import java.time.LocalDateTime
@@ -16,8 +20,12 @@ import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 @Service
-class ProfilingService (
+class ProfilingService
+
+@Autowired
+constructor(
     private val dsl: DSLContext,
+    private val archiveService: ProfileArchiveService?,
 ) {
 
     @Value($$"${jet.cleanup.soft.days}")
@@ -26,6 +34,7 @@ class ProfilingService (
     @Value($$"${jet.cleanup.hard.days}")
     private var hardCleanupDays: Long = 0
 
+    private final val logger = LoggerFactory.getLogger(ProfilingService::class.java)
     private final val encoder = Base64.getEncoder()
 
     fun createProfiler(
@@ -101,24 +110,48 @@ class ProfilingService (
     fun fetchAllSampleDataByKeyEncoded(
         key: String,
     ): Flux<String> {
-        return Flux.from(
-            this.dsl.selectFrom(Tables.FLARE_SAMPLE_DATA)
-                .where(Tables.FLARE_SAMPLE_DATA.PROFILE_KEY.eq(key))
-                .orderBy(Tables.FLARE_SAMPLE_DATA.CREATED_AT.asc())
-        ).map { record ->
-            return@map this.encoder.encodeToString(record.raw)
+        return Mono.from(
+            this.dsl.select(Tables.FLARE_PROFILE.STORAGE, Tables.FLARE_PROFILE.DATA_SAMPLES)
+                .from(Tables.FLARE_PROFILE)
+                .where(Tables.FLARE_PROFILE.PROFILE_KEY.eq(key))
+        ).flatMapMany { profile ->
+            if (profile.value1() != StorageType.S3.name) {
+                return@flatMapMany Flux.from(
+                    this.dsl.selectFrom(Tables.FLARE_SAMPLE_DATA)
+                        .where(Tables.FLARE_SAMPLE_DATA.PROFILE_KEY.eq(key))
+                        .orderBy(Tables.FLARE_SAMPLE_DATA.CREATED_AT.asc())
+                ).map { record -> record.raw }
+            }
+
+            // Archived, but S3 is disabled
+            val archive = this.archiveService ?: return@flatMapMany Flux.error(ResponseStatusException(HttpStatus.NOT_FOUND))
+            return@flatMapMany archive.readData(key, profile.value2())
+        }.map { raw ->
+            return@map this.encoder.encodeToString(raw)
         }
     }
 
     fun fetchAllSampleTimelineByKeyEncoded(
         key: String,
     ): Flux<String> {
-        return Flux.from(
-            this.dsl.selectFrom(Tables.FLARE_SAMPLE_TIMELINE)
-                .where(Tables.FLARE_SAMPLE_TIMELINE.PROFILE_KEY.eq(key))
-                .orderBy(Tables.FLARE_SAMPLE_TIMELINE.CREATED_AT.asc())
-        ).map { record ->
-            return@map this.encoder.encodeToString(record.raw)
+        return Mono.from(
+            this.dsl.select(Tables.FLARE_PROFILE.STORAGE, Tables.FLARE_PROFILE.TIMELINE_SAMPLES)
+                .from(Tables.FLARE_PROFILE)
+                .where(Tables.FLARE_PROFILE.PROFILE_KEY.eq(key))
+        ).flatMapMany { profile ->
+            if (profile.value1() != StorageType.S3.name) {
+                return@flatMapMany Flux.from(
+                    this.dsl.selectFrom(Tables.FLARE_SAMPLE_TIMELINE)
+                        .where(Tables.FLARE_SAMPLE_TIMELINE.PROFILE_KEY.eq(key))
+                        .orderBy(Tables.FLARE_SAMPLE_TIMELINE.CREATED_AT.asc())
+                ).map { record -> record.raw }
+            }
+
+            // Archived, but S3 is disabled
+            val archive = this.archiveService ?: return@flatMapMany Flux.error(ResponseStatusException(HttpStatus.NOT_FOUND))
+            return@flatMapMany archive.readTimeline(key, profile.value2())
+        }.map { raw ->
+            return@map this.encoder.encodeToString(raw)
         }
     }
 
@@ -163,7 +196,12 @@ class ProfilingService (
             this.dsl.deleteFrom(Tables.FLARE_PROFILE)
                 .where(Tables.FLARE_PROFILE.PROFILE_KEY.eq(key))
                 .and(Tables.FLARE_PROFILE.USER_ID.eq(user.id))
-        ).map(Int::isOne)
+        ).map(Int::isOne).flatMap { deleted ->
+            if (!deleted || this.archiveService == null) {
+                return@flatMap Mono.just(deleted)
+            }
+            return@flatMap this.archiveService.delete(listOf(key)).thenReturn(deleted)
+        }
     }
 
 
@@ -176,11 +214,29 @@ class ProfilingService (
     fun purgeOldProfilers(): Mono<Void> {
         val softCleanup = LocalDateTime.now().minusDays(this.softCleanupDays)
         val hardCleanup = LocalDateTime.now().minusDays(this.hardCleanupDays)
+        // Collect the keys first: their stored objects have to be deleted along with the rows
         return Flux.from(
-            this.dsl.deleteFrom(Tables.FLARE_PROFILE)
+            this.dsl.select(Tables.FLARE_PROFILE.PROFILE_KEY)
+                .from(Tables.FLARE_PROFILE)
                 .where(Tables.FLARE_PROFILE.REFRESHED_AT.lessOrEqual(softCleanup))
                 .or(Tables.FLARE_PROFILE.CREATED_AT.lessOrEqual(hardCleanup))
-        ).collectList().then()
+        ).map { record ->
+            return@map record.value1()
+        }.collectList().flatMap { keys ->
+            if (keys.isEmpty()) {
+                return@flatMap Mono.empty<Void>()
+            }
+            return@flatMap Mono.from(
+                this.dsl.deleteFrom(Tables.FLARE_PROFILE)
+                    .where(Tables.FLARE_PROFILE.PROFILE_KEY.`in`(keys))
+            ).flatMap { deleted ->
+                this.logger.info("Purged $deleted old profiles")
+                if (this.archiveService == null) {
+                    return@flatMap Mono.empty<Void>()
+                }
+                return@flatMap this.archiveService.delete(keys)
+            }
+        }
     }
 
 }

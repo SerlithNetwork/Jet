@@ -16,6 +16,7 @@ import reactor.core.publisher.Mono
 class TokensService (
     private val dsl: DSLContext,
     private val sessions: WebSessionService,
+    private val archiveService: ProfileArchiveService?,
 ) {
 
     fun fetchUser(token: String): Mono<FlareUserDetails.View> {
@@ -90,10 +91,21 @@ class TokensService (
     }
 
     fun deleteUser(id: Long): Mono<Int> {
-        return Mono.from(
-            this.dsl.deleteFrom(Tables.FLARE_USER)
-                .where(Tables.FLARE_USER.ID.eq(id))
-        )
+        return Flux.from(
+            this.dsl.select(Tables.FLARE_PROFILE.PROFILE_KEY)
+                .from(Tables.FLARE_PROFILE)
+                .where(Tables.FLARE_PROFILE.USER_ID.eq(id))
+        ).map { record -> record.value1() }.collectList().flatMap { keys ->
+            Mono.from(
+                this.dsl.deleteFrom(Tables.FLARE_USER)
+                    .where(Tables.FLARE_USER.ID.eq(id))
+            ).flatMap { deleted ->
+                if (deleted == 0 || keys.isEmpty() || this.archiveService == null) {
+                    return@flatMap Mono.just(deleted)
+                }
+                return@flatMap this.archiveService.delete(keys).thenReturn(deleted)
+            }
+        }
     }
 
 }
