@@ -3,6 +3,7 @@ package net.serlith.jet.schema
 import net.serlith.jet.schema.tables.records.FlareManagerRecord
 import net.serlith.jet.schema.tables.records.FlareMetaRecord
 import net.serlith.jet.schema.tables.records.FlareProfileRecord
+import net.serlith.jet.schema.tables.records.FlareRedactionRuleRecord
 import net.serlith.jet.schema.tables.records.FlareSampleDataRecord
 import net.serlith.jet.schema.tables.records.FlareSampleTimelineRecord
 import net.serlith.jet.schema.tables.records.FlareSessionRecord
@@ -112,6 +113,18 @@ object Keys {
         FLARE_USER_PKEY,
         arrayOf<TableField<FlareUserRecord, *>>(Tables.FLARE_USER.ID),
         true,
+    )
+
+    @JvmField
+    val FLARE_REDACTION_RULE_PKEY: UniqueKey<FlareRedactionRuleRecord> = Internal.createUniqueKey(
+        Tables.FLARE_REDACTION_RULE, DSL.name("flare_redaction_rule_pkey"),
+        arrayOf<TableField<FlareRedactionRuleRecord, *>>(Tables.FLARE_REDACTION_RULE.ID), true,
+    )
+
+    @JvmField
+    val FLARE_REDACTION_RULE_PATTERN_KEY: UniqueKey<FlareRedactionRuleRecord> = Internal.createUniqueKey(
+        Tables.FLARE_REDACTION_RULE, DSL.name("flare_redaction_rule_pattern_key"),
+        arrayOf<TableField<FlareRedactionRuleRecord, *>>(Tables.FLARE_REDACTION_RULE.PATTERN), true,
     )
 
 }

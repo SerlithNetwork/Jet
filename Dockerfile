@@ -34,7 +34,7 @@ RUN java -Djarmode=tools -jar build/libs/*.jar extract --layers --destination /e
 FROM eclipse-temurin:25-jre-alpine
 
 RUN addgroup -S jet && adduser -S -G jet jet \
-    && mkdir -p /opt/jet/pictures /opt/jet/config \
+    && mkdir -p /opt/jet/pictures \
     && chown -R jet:jet /opt/jet
 USER jet
 WORKDIR /opt/jet
@@ -44,7 +44,7 @@ COPY --from=build --chown=jet:jet /extracted/spring-boot-loader/ ./
 COPY --from=build --chown=jet:jet /extracted/snapshot-dependencies/ ./
 COPY --from=build --chown=jet:jet /extracted/application/ ./
 
-VOLUME ["/opt/jet/pictures", "/opt/jet/config"]
+VOLUME ["/opt/jet/pictures"]
 
 HEALTHCHECK --interval=1m --timeout=5s \
     CMD wget http://localhost:9420/v1/health -q -O - | grep -c '{"status":"ok"}' || exit 1

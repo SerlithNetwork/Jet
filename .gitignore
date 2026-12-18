@@ -43,7 +43,6 @@ out/
 /logs/**
 /logs
 /tokens.yml
-/sensitive.yml
 **.log
 src/generated/
 application.properties

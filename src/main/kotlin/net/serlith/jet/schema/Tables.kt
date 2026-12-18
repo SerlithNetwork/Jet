@@ -3,6 +3,7 @@ package net.serlith.jet.schema
 import net.serlith.jet.schema.tables.FlareManager
 import net.serlith.jet.schema.tables.FlareMeta
 import net.serlith.jet.schema.tables.FlareProfile
+import net.serlith.jet.schema.tables.FlareRedactionRule
 import net.serlith.jet.schema.tables.FlareSampleData
 import net.serlith.jet.schema.tables.FlareSampleTimeline
 import net.serlith.jet.schema.tables.FlareSession
@@ -30,5 +31,8 @@ object Tables {
 
     @JvmField
     val FLARE_SESSION = FlareSession()
+
+    @JvmField
+    val FLARE_REDACTION_RULE = FlareRedactionRule()
 
 }

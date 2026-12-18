@@ -33,6 +33,7 @@ class SchemaInitializer(
 
     override fun afterPropertiesSet() {
         Mono.from(this.createTable(this.dsl, Tables.FLARE_META)).block()
+        Mono.from(this.createTable(this.dsl, Tables.FLARE_REDACTION_RULE)).block()
 
         val stored = this.readSchemaVersion()
         val updater = SchemaUpdater(this.dsl)
@@ -100,6 +101,7 @@ class SchemaInitializer(
                     this.createTable(ctx, Tables.FLARE_SESSION),
                     this.createIndex(ctx, Indexes.IDX_SESSION_MANAGER_ID),
                     this.createIndex(ctx, Indexes.IDX_SESSION_USER_ID),
+                    this.createTable(ctx, Tables.FLARE_REDACTION_RULE),
                     this.insertSchemaVersion(ctx, CURRENT_SCHEMA_VERSION),
                 )
                 Flux.fromIterable(queries)
