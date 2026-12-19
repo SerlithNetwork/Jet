@@ -84,12 +84,10 @@ class FlareController (
     ): Flux<ServerSentEvent<String>> {
 
         this.logger.info("Requested data stream '$key' from ${request.remoteAddress}")
-        if (this.sessionService.isProfilerLive(key)) {
-            return this.sessionService.loadDataFromCache(key).map { encoded ->
-                ServerSentEvent.builder(encoded).build()
-            }.concatWith(this.sessionService.getOrCreateDataStream(key).asFlux())
-                .delayElements(this.delay)
-                .switchIfEmpty(Flux.error(ResponseStatusException(HttpStatus.NOT_FOUND)))
+        // Live: the session replays what it has, follows new samples and sends the terminate event itself
+        val live = this.sessionService.streamData(key)
+        if (live != null) {
+            return live.delayElements(this.delay)
         }
 
         return this.profilingService.fetchAllSampleDataByKeyEncoded(key).map { encoded ->
@@ -112,12 +110,10 @@ class FlareController (
     ): Flux<ServerSentEvent<String>> {
 
         this.logger.info("Requested timeline stream '$key' from ${request.remoteAddress}")
-        if (this.sessionService.isProfilerLive(key)) {
-            return this.sessionService.loadTimelineFromCache(key).map { encoded ->
-                ServerSentEvent.builder(encoded).build()
-            }.concatWith(this.sessionService.getOrCreateTimelineStream(key).asFlux())
-                .delayElements(this.delay)
-                .switchIfEmpty(Flux.error(ResponseStatusException(HttpStatus.NOT_FOUND)))
+        // Live: the session replays what it has, follows new samples and sends the terminate event itself
+        val live = this.sessionService.streamTimeline(key)
+        if (live != null) {
+            return live.delayElements(this.delay)
         }
 
         return this.profilingService.fetchAllSampleTimelineByKeyEncoded(key).map { encoded ->
